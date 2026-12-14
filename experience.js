@@ -1,5 +1,7 @@
 // Give the color picker a native-scroll reading interval before the next scene.
 const heroScreen=document.querySelector('.screen');
+const siteHeader=heroScreen.querySelector('.header');
+if(siteHeader)document.body.append(siteHeader);
 const heroHold=document.createElement('div');heroHold.className='hero-hold';
 heroScreen.before(heroHold);heroHold.append(heroScreen);
 function heroHoldDistance(){return sceneHeight()*.65}
@@ -175,10 +177,10 @@ function paint(state){
   openingPhoto.style.opacity=String(photoOpacity);
   openingStage.style.setProperty('--opening-photo-opacity',String(photoOpacity));
   const headerChannel=Math.round(255*photoOpacity);
-  const screen=brand.closest('.screen');
-  screen.style.setProperty('--opening-header-color',`rgb(${headerChannel} ${headerChannel} ${headerChannel})`);
-  screen.style.setProperty('--opening-header-shadow',`rgb(0 0 0 / ${photoOpacity*.5})`);
-  screen.style.setProperty('--opening-brand-y',`${-openingHeight()*Math.max(0,Math.min(1,reveal))}px`);
+  const header=brand.closest('.header');
+  header.style.setProperty('--opening-header-color',`rgb(${headerChannel} ${headerChannel} ${headerChannel})`);
+  header.style.setProperty('--opening-header-shadow',`rgb(0 0 0 / ${photoOpacity*.5})`);
+  header.style.setProperty('--opening-brand-y',`${-openingHeight()*Math.max(0,Math.min(1,reveal))}px`);
   modelOpacity=smooth(.44,.7,reveal);
   layer.style.zIndex=transitioning?'2':'';
   if(transitioning&&!motionReduced){
