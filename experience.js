@@ -1,3 +1,9 @@
+// Give the color picker a native-scroll reading interval before the next scene.
+const heroScreen=document.querySelector('.screen');
+const heroHold=document.createElement('div');heroHold.className='hero-hold';
+heroScreen.before(heroHold);heroHold.append(heroScreen);
+function heroHoldDistance(){return sceneHeight()*.65}
+function heroHeldScroll(){return Math.max(0,Math.min(heroHoldDistance(),scrollY-openingHeight()))}
 /* Loading reflects the actual hero GLB download. Errors and timeouts never lock the page. */
 const loader=document.querySelector('.page-loader'),loaderBar=loader.querySelector('span'),heroModel=document.querySelector('#model');
 document.body.classList.add('is-loading');
@@ -6,7 +12,7 @@ function showProgress(value){progress=Math.max(progress,Math.min(1,value));loade
 function finishLoading(){if(ready)return;ready=true;showProgress(1);setTimeout(()=>{loader.classList.add('is-done');document.body.classList.remove('is-loading');document.dispatchEvent(new Event('site-ready'))},250)}
 heroModel.addEventListener('progress',e=>showProgress(e.detail.totalProgress));heroModel.addEventListener('load',finishLoading,{once:true});heroModel.addEventListener('error',finishLoading,{once:true});if(heroModel.loaded)finishLoading();setTimeout(finishLoading,15000);
 
-/* One persistent product: hero → enlarged story → reverse. */
+/* One persistent product: hero  enlarged story  reverse. */
 const story=document.querySelector('.story'),cards=[...document.querySelectorAll('.glass-card')],slot=document.querySelector('.product'),heading=document.querySelector('.heading'),heroCopy=document.querySelector('.copy'),title=document.querySelector('h1'),brand=document.querySelector('.header-brand');
 const workflow=document.querySelector('.workflow'),stepPanels=[...document.querySelectorAll('.workflow-panel')];
 function trackTop(section){return section.parentElement.getBoundingClientRect().top+scrollY}
@@ -126,10 +132,31 @@ window.addEventListener('pagehide', () => {
 function sceneHeight(){return document.querySelector('.screen').clientHeight}
 function interpolate(a,b,t){return a+(b-a)*t}
 
+
+function paintGallery(state,vh,vw){
+ if(!photoReady)return;
+ const zoom=smooth(7,8,state),initialWidth=vw*(vw<=760?.88:.5);
+ const width=interpolate(initialWidth,vw,zoom),height=interpolate(initialWidth*941/1670,vh,zoom);
+ lifestylePhoto.style.clipPath=`inset(${(vh-height)/2}px ${(vw-width)/2}px round ${interpolate(24,0,zoom)}px)`;
+ lifestylePhoto.style.setProperty('--photo-dim',String(smooth(8,9,state)*.18));
+ lifestylePin.style.setProperty('--slide-width',`${width}px`);
+ lifestylePin.style.setProperty('--slide-height',`${height}px`);
+ const text=smooth(7.75,8,state),copy=lifestyleCopies[activeSlide];
+ if(copy){copy.style.opacity=String(text);copy.setAttribute('aria-hidden',String(text<.5))}
+ lifestylePhoto.querySelector('.photo-scroll-hint').style.opacity=String(text);
+}
+
+let galleryActive=false;
 function paint(state){
+ if(state>=7){
+  if(!galleryActive){updateCards(7);updateSteps(7);galleryActive=true}
+  frameState=state;layer.style.visibility='hidden';morph.hidden=true;brand.style.opacity='1';
+  paintGallery(state,sceneHeight(),document.documentElement.clientWidth);return;
+ }
+ galleryActive=false;brand.style.opacity='0';
  if(state>0&&heroEntrance){heroEntrance.cancel();heroEntrance=null}
  frameState=state;const t=Math.max(0,Math.min(1,state)),rect=slot.getBoundingClientRect(),vh=sceneHeight(),vw=document.documentElement.clientWidth;
- const heroY=rect.top+scrollY-openingHeight();const mobile=vw<=760;
+ const heroY=rect.top+scrollY-openingHeight()-heroHeldScroll();const mobile=vw<=760;
  const operation=smooth(3,4,state);
  // Follow the sticky workflow as it starts leaving the viewport, including before the final scene ends.
  const workflowExit=state>=4?Math.max(-vh,Math.min(0,workflow.getBoundingClientRect().top)):0;
@@ -193,20 +220,17 @@ function paint(state){
  roll=interpolate(roll,85,pendantPose);
  heroModel.orientation=`${-roll}deg ${28*Math.sin(spin*Math.PI)*(1-operation)}deg 0deg`;
  heroModel.shadowIntensity=0;
- if(heroModel.loaded){const time=photoReady&&state>=6?3:Math.max(0,Math.min(4,state-3));if(Math.abs(heroModel.currentTime-time)>.00001)heroModel.currentTime=time;}
+ if(heroModel.loaded){const time=photoReady&&state>=6?3:Math.max(0,Math.min(4,state-3));if(Math.abs(heroModel.currentTime-time)>1/60)heroModel.currentTime=time;}
  // Neutral-model fit in meters preserves the previous size without auto-framing each pose.
  const radius=.179346594*interpolate(.75,1.05,t)*cameraClearance;heroModel.cameraOrbit=`${angle+75*pendantPose+mouseX*3*pointerGain}deg ${interpolate(tilt,90,pendantPose)}deg ${radius}m`;heroModel.style.transform=`translate(${mouseX*6*pointerGain}px,${mouseY*4*pointerGain}px) rotate(0deg)`;
  const titleRect=title.getBoundingClientRect(),target=brand.getBoundingClientRect();const size=parseFloat(getComputedStyle(title).fontSize),brandSize=parseFloat(getComputedStyle(brand).fontSize);
- morph.style.left=`${interpolate(titleRect.left,target.left,t)}px`;morph.style.top=`${interpolate(titleRect.top+scrollY-openingHeight(),target.top,t)}px`;morph.style.fontSize=`${interpolate(size,brandSize,t)}px`;morph.style.letterSpacing=`${interpolate(-.065*size,-1.2,t)}px`;
+ morph.style.left=`${interpolate(titleRect.left,target.left,t)}px`;morph.style.top=`${interpolate(titleRect.top+scrollY-openingHeight()-heroHeldScroll(),target.top,t)}px`;morph.style.fontSize=`${interpolate(size,brandSize,t)}px`;morph.style.letterSpacing=`${interpolate(-.065*size,-1.2,t)}px`;
  morph.hidden=state<=0;title.style.opacity=state<=0?'1':'0';heading.querySelector('.eyebrow').style.opacity=String(1-t);
  heroCopy.style.opacity=String(1-smooth(.02,.85,t));
  // Entry masks never animate during exit: fade the complete paragraph block.
  heroCopy.querySelectorAll('.line-text').forEach(line=>{if(t>.001)line.getAnimations().forEach(animation=>animation.cancel());line.style.opacity='1';line.style.transform='none'});
  heroPicker.style.opacity=String(smooth(-.25,0,state)*(1-smooth(.01,.4,state)));heroPicker.inert=state<0||state>.15;
- if(photoReady){const zoom=smooth(7,8,state),initialWidth=vw*(mobile?.88:.5);lifestylePhoto.style.width=`${interpolate(initialWidth,vw,zoom)}px`;lifestylePhoto.style.height=`${interpolate(initialWidth*941/1670,vh,zoom)}px`;lifestylePhoto.style.borderRadius=`${interpolate(24,0,zoom)}px`;const shade=smooth(8,9,state),text=smooth(7.75,8,state);lifestylePhoto.style.setProperty('--photo-dim',String(shade*.18));lifestylePin.style.setProperty('--slide-width',lifestylePhoto.style.width);
- lifestylePin.style.setProperty('--slide-height',lifestylePhoto.style.height);
- const activeCopy=lifestyleCopies[activeSlide];
- if(activeCopy){activeCopy.style.opacity=String(text);activeCopy.setAttribute('aria-hidden',String(text<.5))}lifestylePhoto.querySelector('.photo-scroll-hint').style.opacity=String(smooth(7.75,8,state))}
+ paintGallery(state,vh,vw);
  updateCards(state);
  updateSteps(state);
  if(state>=3.25)positionWorkflowCopy(vh,mobile);
@@ -214,7 +238,9 @@ function paint(state){
  if(scrollY>specsTop()+vh*.7)morph.hidden=true;
 }
 // Use the product silhouette rather than paragraph height or the bottom of the screen.
+let workflowCopyKey='';
 function positionWorkflowCopy(vh,mobile){
+ const key=`${innerWidth}:${vh}:${heroModel.loaded}`;if(key===workflowCopyKey)return;workflowCopyKey=key;
  const dimensions=heroModel.loaded?heroModel.getDimensions():null;
  const productRadius=dimensions?Math.min(dimensions.x,dimensions.y,dimensions.z)/2:.015;
  const distance=.179346594*1.05;
@@ -251,7 +277,7 @@ function sceneLayout(){
 function sceneScroll(state,layout=sceneLayout()){
  const {opening,story,workflow,next,height}=layout;
  if(state<0)return opening*(1+state);
- if(state<1)return interpolate(opening,story,state);
+ if(state<1)return interpolate(opening+heroHoldDistance(),story,state);
  if(state<4)return interpolate(story,workflow,(state-1)/3);
  if(state<7)return interpolate(workflow,next,(state-4)/3);
  return next+height*(state-7);
@@ -267,7 +293,7 @@ function syncNativeScroll(){
  let low=firstScene,high=sceneEnd();
  if(top<=0)high=low;
  else if(top>=sceneScroll(high,layout)-.5)low=high;
- else if(Math.abs(top-layout.opening)<.5)low=high=0;
+ else if(top>=layout.opening-.5&&top<=layout.opening+heroHoldDistance()+.5)low=high=0;
  else if(Math.abs(top-sceneScroll(frameState,layout))<.5)low=high=frameState;
  else{
   // Resolve the current scene from the native position without scrolling back.
@@ -315,28 +341,7 @@ function navigateToShowcase(){goTo(sceneEnd());menuTransition={from:frameState,s
 paint(firstScene);
 // The gallery follows native vertical scrolling. Only its horizontal gestures change the slide.
 function inNativeGallery(){return photoReady&&scrollY>=lifestyleTop()-48}
-function consume(delta){
- if(inNativeGallery())return false;
- const end=controlledScrollEnd(),y=scrollY;
- const now=performance.now();
- if(delta>0&&targetState===0&&(frameState<0||now<openingGestureUntil)){
-  openingGestureUntil=now+220;
-  return true;
- }
- if(photoReady&&y>end+2)return false;
- if(y>end+innerHeight*.7)return false;
- if(y>end+25){if(delta<0){goTo(sceneEnd());return true}return false}
- if((targetState===firstScene&&frameState===firstScene&&delta<0)||(targetState===sceneEnd()&&frameState===sceneEnd()&&delta>0))return false;
- const next=Math.min(photoReady?7:sceneEnd(),targetState+Math.max(-.14,Math.min(.14,delta/900)));
- if(targetState<0&&next>=0){
-  openingGestureUntil=now+220;
-  goTo(0);
- }else goTo(next);
- return true;
-}
-function isDialogControl(e){return e.target instanceof Element && Boolean(e.target.closest('#CybotCookiebotDialog,#CookiebotWidget,#preise'))}
-window.addEventListener('wheel',e=>{if(isDialogControl(e)||e.ctrlKey||!e.deltaY||Math.abs(e.deltaX)>Math.abs(e.deltaY)||document.body.classList.contains('is-loading'))return;const units=e.deltaMode===1?16:e.deltaMode===2?innerHeight:1;if(consume(e.deltaY*units))e.preventDefault()},{passive:false});
-window.addEventListener('keydown',e=>{if(isDialogControl(e)||inNativeGallery()||e.target.closest('input,textarea,select,button,summary'))return;const direction=['ArrowDown','PageDown',' '].includes(e.key)?1:['ArrowUp','PageUp'].includes(e.key)?-1:0;if(direction>0&&targetState===0&&(frameState<0||e.repeat)){e.preventDefault();return}if(direction&&scrollY<=controlledScrollEnd()+2&&!(direction>0&&frameState===sceneEnd()&&targetState===sceneEnd())){e.preventDefault();goTo(direction>0?Math.floor(targetState+.01)+1:Math.ceil(targetState-.01)-1)}});
+// Native wheel, keyboard and touch scrolling drive every scene; never write scroll position for user gestures.
 // Allow browser-managed vertical gestures and listen only for an intentional sideways swipe.
 lifestylePhoto.addEventListener('touchstart',event=>{
  if(event.touches.length!==1){slideTouch=null;return}
@@ -360,7 +365,7 @@ window.addEventListener('resize',()=>{
  if(inScene&&!nativeTouchScroll.matches)writeSceneScroll(sceneScroll(frameState));
  schedulePaint();
 });new ResizeObserver(schedulePaint).observe(slot);
-window.addEventListener('scroll',syncNativeScroll,{passive:true});
+window.addEventListener('scroll',schedulePaint,{passive:true});
 brand.addEventListener('click',e=>{e.preventDefault();navigateTo(firstScene)});
 document.querySelectorAll('[data-scene-target]').forEach(link=>link.addEventListener('click',e=>{e.preventDefault();navigateTo(Number(link.dataset.sceneTarget))}));
 heroModel.addEventListener('error',()=>{document.querySelector('.story-error').hidden=false});
@@ -368,6 +373,7 @@ heroModel.addEventListener('error',()=>{document.querySelector('.story-error').h
 // A small, damped response to pointer motion; disabled for touch and reduced motion.
 if(!motionReduced&&matchMedia('(pointer:fine)').matches){
  window.addEventListener('pointermove',e=>{if(e.pointerType==='touch')return;
+  if(frameState>=7)return;
   mouseTargetX=frameState>=1?(e.clientX/innerWidth-.5)*2:0;
   mouseTargetY=frameState>=1?(e.clientY/innerHeight-.5)*2:0;
   schedulePaint();
@@ -387,7 +393,7 @@ document.querySelectorAll('a:not(.header-brand),button:not(.menu-toggle):not([da
  control.replaceChildren(wrap);control.classList.add('roll-control');
 });
 
-const finishes={black:{name:'Schwarz',hex:'#3c3e40',metallic:.75,roughness:.58},rose:{name:'Rosé',hex:'#d3a198',metallic:.78,roughness:.52},silver:{name:'Silber',hex:null},blue:{name:'Stahlblau',hex:'#8fb8ce',metallic:.7,roughness:.55}};
+const finishes={black:{name:'Schwarz',hex:'#3c3e40',metallic:.75,roughness:.58},rose:{name:'Rose',hex:'#d3a198',metallic:.78,roughness:.52},silver:{name:'Silber',hex:null},blue:{name:'Stahlblau',hex:'#8fb8ce',metallic:.7,roughness:.55}};
 let selectedFinish='silver',originalFinishes=[],lockHighlightTexture=null,lockHighlightPromise=null,finishRaf=0;
 function finishColor(hex){return [...hex.slice(1).match(/../g).map(value=>{const c=parseInt(value,16)/255;return c<=.04045?c/12.92:((c+.055)/1.055)**2.4}),1]}
 function updateColorName(label,name,animate){
